@@ -198,8 +198,25 @@ def main() -> int:
                 changed = True
     inherited = len(merged) - direct
 
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    # 与已有数据合并（只增不减）：仓库里的 game_names_zh.json 可能包含
+    # 其他来源（如 FBNeo 官方中文游戏列表，覆盖更广）或人工修订的条目，
+    # 本次刮削结果只覆盖同名键、补齐新键，绝不删除既有条目，
+    # 防止定时重跑把数据越跑越少（2026-12-17 首版合并 8636 条的教训）。
     names_path = DATA_DIR / "game_names_zh.json"
+    if names_path.exists():
+        try:
+            with io.open(names_path, encoding="utf-8") as f:
+                existing = json.load(f)
+            kept = 0
+            for k, v in existing.items():
+                if k not in merged:
+                    merged[k] = v
+                    kept += 1
+            print(f"合并已有数据：保留未覆盖条目 {kept} 条，合并后共 {len(merged)} 条")
+        except Exception as e:
+            print(f"警告：已有 game_names_zh.json 读取失败（{e}），按本次结果写出")
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     meta_path = DATA_DIR / "game_meta.json"
     with io.open(names_path, "w", encoding="utf-8") as f:
         json.dump(merged, f, ensure_ascii=False, sort_keys=True, indent=1)
